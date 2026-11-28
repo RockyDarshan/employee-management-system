@@ -40,12 +40,10 @@ export const login = async (req: Request, res: Response) => {
     }
 
     if (user.status === "inactive") {
-      return res
-        .status(403)
-        .json({
-          success: false,
-          message: "Account is inactive. Contact admin.",
-        });
+      return res.status(403).json({
+        success: false,
+        message: "Account is inactive. Contact admin.",
+      });
     }
 
     const token = signToken({ id: user._id.toString(), role: user.role });
@@ -68,6 +66,34 @@ export const logout = async (_req: Request, res: Response) => {
   return res
     .status(200)
     .json({ success: true, message: "Logged out successfully." });
+};
+
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Enter your current password and a new one of at least 8 characters.",
+      });
+    }
+    const user = await Employee.findById(req.user!._id).select("+password");
+    if (!user || !(await user.comparePassword(currentPassword))) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Current password is incorrect." });
+    }
+    user.password = newPassword; // the model's pre-save hook hashes it
+    await user.save();
+    return res
+      .status(200)
+      .json({ success: true, message: "Password updated." });
+  } catch (err) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to update password." });
+  }
 };
 
 export const getMe = async (req: AuthRequest, res: Response) => {
