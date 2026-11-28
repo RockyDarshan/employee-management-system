@@ -22,8 +22,9 @@ export default function ProfilePage() {
       setMessage("Password updated.");
       setCurrentPassword("");
       setNewPassword("");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Could not update the password.");
+    } catch (err: unknown) {
+      const responseMessage = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+      setError(responseMessage || "Could not update the password.");
     } finally {
       setSaving(false);
     }

@@ -53,7 +53,7 @@ export const login = async (req: Request, res: Response) => {
     const userSafe = user.toObject();
     delete (userSafe as any).password;
 
-    return res.status(200).json({ success: true, token, user: userSafe });
+    return res.status(200).json({ success: true, user: userSafe });
   } catch (err) {
     return res
       .status(500)
