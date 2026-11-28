@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { LayoutDashboard, Users, Network, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, Network, LogOut, User } from "lucide-react";
 
 const links = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/employees", label: "Employees", icon: Users },
   { href: "/organization", label: "Organization", icon: Network },
+  { href: "/profile", label: "My profile", icon: User },
 ];
 
 export default function Sidebar() {
