@@ -122,7 +122,7 @@ export const getEmployee = async (req: AuthRequest, res: Response) => {
 // POST /api/employees  (super_admin, hr_manager only)
 export const createEmployee = async (req: AuthRequest, res: Response) => {
   try {
-    const body = { ...req.body, CREATE_FIELDS };
+    const body = pick(req.body, CREATE_FIELDS);
 
     // Only super_admin may create another super_admin
     if (body.role === "super_admin" && req.user?.role !== "super_admin") {
@@ -198,6 +198,16 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    const demoting =
+      (updates.role && updates.role !== "super_admin") ||
+      updates.status === "inactive";
+    if (demoting && (await isLastActiveSuperAdmin(id))) {
+      return res.status(400).json({
+        success: false,
+        message: "The last Super Admin cannot be demoted or deactivated.",
+      });
+    }
+
     if (updates.reportingManager) {
       if (updates.reportingManager === id) {
         return res.status(400).json({
@@ -240,6 +250,17 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
   }
 };
 
+async function isLastActiveSuperAdmin(id: string): Promise<boolean> {
+  const target = await Employee.findById(id).select("role");
+  if (!target || target.role !== "super_admin") return false;
+  const others = await Employee.countDocuments({
+    role: "super_admin",
+    status: "active",
+    _id: { $ne: id },
+  });
+  return others === 0;
+}
+
 // DELETE /api/employees/:id  (super_admin only) - soft delete
 export const deleteEmployee = async (req: AuthRequest, res: Response) => {
   try {
@@ -249,6 +270,12 @@ export const deleteEmployee = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({
         success: false,
         message: "You cannot delete your own account.",
+      });
+    }
+    if (await isLastActiveSuperAdmin(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "The last Super Admin cannot be deleted.",
       });
     }
 

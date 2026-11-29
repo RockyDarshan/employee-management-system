@@ -1,9 +1,12 @@
 # Employee Management System (EMS)
 
-A full-stack Employee Management System with JWT authentication, three-tier role-based access control (RBAC), employee CRUD, and organizational hierarchy management with circular-reporting prevention.
+A full-stack Employee Management System with JWT authentication, three-tier role-based access control (RBAC), employee management, and organizational hierarchy with circular-reporting prevention.
 
-**Live demo:** _<add your Vercel URL after deploying>_
-**API health check:** _<add your Render URL>/api/health_
+**Live demo:** https://employee-management-system-client-six.vercel.app/
+
+**API health check:** https://ems-api-mt3j.onrender.com/api/health
+
+> The API runs on a free tier and sleeps when idle, so the first request after a pause can take up to a minute.
 
 ---
 
@@ -35,7 +38,9 @@ A full-stack Employee Management System with JWT authentication, three-tier role
 | Backend    | Node.js, Express.js, TypeScript                                              |
 | Database   | MongoDB with Mongoose ODM                                                    |
 | Auth       | JWT stored in an httpOnly cookie, bcrypt password hashing                    |
+| Security   | Helmet security headers, login rate limiting, input whitelisting             |
 | Validation | express-validator (server), HTML5 + controlled inputs (client)               |
+| Hosting    | Vercel (client), Render (API), MongoDB Atlas (database)                      |
 
 ---
 
@@ -43,58 +48,72 @@ A full-stack Employee Management System with JWT authentication, three-tier role
 
 ### Authentication
 
-- Login and logout with the JWT stored in an **httpOnly cookie**, so client-side JavaScript cannot read it
+- Login and logout with the JWT stored in an **httpOnly cookie**, so client-side JavaScript cannot read it. The login response does not include the token.
+- **Change password** from the My profile page (requires the current password)
 - Passwords hashed with bcrypt and excluded from queries by default (`select: false`)
 - Inactive or deleted accounts are rejected at login and on every request
-- Protected routes on both layers: the dashboard layout redirects unauthenticated users to `/login`, and every API route except login sits behind the `protect` middleware
+- No public sign-up by design: accounts are created by a Super Admin or HR Manager, so nobody can register themselves into a powerful role
+- Protected routes on both layers: the dashboard layout redirects unauthenticated users to `/login`, and every API route except login and health sits behind the `protect` middleware
 
 ### Role-Based Access Control
 
 Three roles: **Super Admin**, **HR Manager**, **Employee**.
 
-| Action                            | Super Admin | HR Manager |         Employee          |
-| --------------------------------- | :---------: | :--------: | :-----------------------: |
-| View all employees                |     ✅      |     ✅     |      ❌ (self only)       |
-| Create employee                   |     ✅      |     ✅     |            ❌             |
-| Edit any employee                 |     ✅      |     ✅     |            ❌             |
-| Edit own profile (limited fields) |     ✅      |     ✅     | ✅ (phone, profile image) |
-| Soft-delete employee              |     ✅      |     ❌     |            ❌             |
-| Assign Super Admin role           |     ✅      |     ❌     |            ❌             |
-| Assign reporting manager          |     ✅      |     ✅     |            ❌             |
+| Action                            | Super Admin |      HR Manager       |         Employee          |
+| --------------------------------- | :---------: | :-------------------: | :-----------------------: |
+| View all employees                |     ✅      |          ✅           |      ❌ (self only)       |
+| Create employee                   |     ✅      |          ✅           |            ❌             |
+| Edit any employee                 |     ✅      | ✅ (not Super Admins) |            ❌             |
+| Edit own profile (limited fields) |     ✅      |          ✅           | ✅ (phone, profile image) |
+| Change own password               |     ✅      |          ✅           |            ✅             |
+| Soft-delete employee              |     ✅      |          ❌           |            ❌             |
+| Assign Super Admin role           |     ✅      |          ❌           |            ❌             |
+| Assign reporting manager          |     ✅      |          ✅           |            ❌             |
 
 RBAC is enforced in **two layers**:
 
 1. **Route level:** the `authorize("super_admin", "hr_manager")` middleware rejects a role before the controller runs.
-2. **Field level:** inside the controllers, an Employee's update request is stripped down to `phone` and `profileImage` before it reaches the database, and list/detail endpoints are scoped to the user's own record.
+2. **Field level:** inside the controllers, an Employee's update request is stripped down to `phone` and `profileImage` before it reaches the database, HR cannot assign or modify a Super Admin, and list and detail endpoints are scoped to the user's own record for Employees.
 
 Because both layers live on the server, the restrictions hold even if someone bypasses the UI and calls the API directly.
 
+The **last active Super Admin cannot be deleted, demoted or deactivated**, and nobody can delete their own account.
+
 ### Employee Management
 
-Full CRUD with these fields: Employee ID, Name, Email, Phone, Department, Designation, Salary, Joining Date, Status, Role, Reporting Manager.
+Create, view, update and soft-delete employees with these fields: Employee ID, Name, Email, Phone, Department, Designation, Salary, Joining Date, Status, Role, Reporting Manager.
 
 ### Organizational Hierarchy
 
 - Assign a reporting manager to any employee
 - Collapsible reporting tree built on the server from the `reportingManager` self-reference
-- **Circular reporting prevention:** before a manager assignment is saved, the backend walks up the proposed manager's chain. If it reaches the employee being reassigned, the request is rejected with a 400. The same check runs on both create/update and the dedicated manager endpoint.
+- **Circular reporting prevention:** before a manager assignment is saved, the backend walks up the proposed manager's chain. If it reaches the employee being reassigned, the request is rejected with a 400. The same check runs on both update and the dedicated manager endpoint.
 - **Deleting a manager:** when an employee is soft-deleted, their direct reports are moved up to the deleted employee's own manager (or become top-level if there is none). The hierarchy never contains links to deleted people, and moving reports up one level cannot create a cycle.
 
 ### Dashboard
 
-Total, active and inactive employee counts, number of departments, and a headcount-by-department bar chart (Recharts).
+Total, active and inactive employee counts, number of departments, and a headcount-by-department bar chart (Recharts). The department counts come from a MongoDB aggregation, so they stay correct at any size.
 
 ### Search, Filter, Sort, Pagination
 
-Search by name or email, filter by department, role and status, sort by name, salary or joining date, and page through results 10 at a time.
+Search by name or email, filter by department, role and status, sort by name, salary or joining date, and page through results 10 at a time (the page size is capped at 100).
 
 ### Soft Delete
 
-Deleting an employee sets `isDeleted: true` and `status: "inactive"` instead of removing the document. A Mongoose query hook excludes soft-deleted records from find, count and distinct queries automatically, so they disappear from lists, counts and the manager dropdown, while the data is preserved.
+Deleting an employee sets `isDeleted: true` and `status: "inactive"` instead of removing the document. A Mongoose query hook excludes soft-deleted records from find, count and distinct queries, so they disappear from lists, counts and the manager dropdown, while the data is preserved. The dashboard aggregation applies the same filter explicitly.
+
+### Security Hardening
+
+- **Helmet** sets security headers
+- **Login rate limiting:** 30 attempts per 15 minutes per IP, with `trust proxy` set for the hosting proxy
+- **Mass-assignment protection:** create and update accept only whitelisted fields
+- **Query injection protection:** list filters must be plain strings, so operators like `department[$ne]=x` are ignored
+- **Regex escaping** of the search term
+- **Generic login errors** ('Invalid credentials') that do not reveal whether an email exists
 
 ### Validation
 
-Server-side validation with `express-validator`: valid email, 10-digit phone, non-negative salary, ISO date, allowed role and status values, and page/limit bounds. Mongoose schema validation backs it up, and duplicate employee IDs or emails return a clear 409.
+Server-side validation with `express-validator`: valid email, 10-digit phone, non-negative salary, ISO date, allowed role and status values, and page and limit bounds. Mongoose schema validation backs it up, and duplicate employee IDs or emails return a clear 409.
 
 ---
 
@@ -104,19 +123,23 @@ Server-side validation with `express-validator`: valid email, 10-digit phone, no
 Browser (Next.js, App Router)
    │  Axios, withCredentials, httpOnly JWT cookie
    ▼
-Express API ── protect (verify JWT, load user, check status)
+Vercel rewrite: /api/* ──► Render
+   ▼
+Express API ── Helmet, CORS, login rate limit
+   │         ├─ protect (verify JWT, load user, check status)
    │         └─ authorize(...roles) (route-level RBAC)
    ▼
 Controllers ── field-level RBAC, circular-reporting check
    ▼
 Mongoose models ── bcrypt pre-save hook, soft-delete query hook
    ▼
-MongoDB
+MongoDB Atlas
 ```
 
 - The frontend asks `GET /api/auth/me` on load to find out who is logged in, using the cookie already in the browser.
 - A 401 from any API call sends the user back to `/login`.
 - A central error handler and a JSON 404 handler keep API responses consistent.
+- The browser only talks to the Vercel domain, which forwards `/api` to Render, so the httpOnly cookie stays first-party.
 
 ---
 
@@ -130,6 +153,7 @@ All routes are prefixed with `/api`. Everything except `/auth/login` and `/healt
 | POST   | `/auth/login`              | Public                                  | Log in, sets the cookie                    |
 | POST   | `/auth/logout`             | Authenticated                           | Clears the cookie                          |
 | GET    | `/auth/me`                 | Authenticated                           | Current user                               |
+| PATCH  | `/auth/change-password`    | Authenticated                           | Change your own password                   |
 | GET    | `/employees`               | Authenticated (Employee sees self only) | List with search, filter, sort, pagination |
 | POST   | `/employees`               | Super Admin, HR                         | Create employee                            |
 | GET    | `/employees/:id`           | Authenticated (Employee: self only)     | Get one employee                           |
@@ -156,11 +180,11 @@ employee-management-system/
 │       ├── models/             # Employee schema, hooks
 │       ├── routes/             # Express routers
 │       ├── utils/              # JWT helpers, seed script
-│       ├── app.ts              # Express app (CORS, cookies, routes, error handling)
+│       ├── app.ts              # Express app (Helmet, CORS, cookies, routes, error handling)
 │       └── server.ts           # Entry point
 ├── client/                     # Next.js frontend
 │   └── src/
-│       ├── app/                # Pages: login, dashboard, employees, organization
+│       ├── app/                # Pages: login, dashboard, employees, organization, profile
 │       ├── components/         # Sidebar, StatCard, Badge, EmployeeFormModal, OrgTreeNode
 │       ├── context/            # AuthContext
 │       └── lib/                # Axios instance, shared types
@@ -193,24 +217,28 @@ npm install
 cp .env.example .env      # on Windows: copy .env.example .env
 ```
 
-Fill in `server/.env`:
+Fill in `server/.env` (never commit this file):
 
-| Variable                  | Description                            | Example                                           |
-| ------------------------- | -------------------------------------- | ------------------------------------------------- |
-| `PORT`                    | API port                               | `5000`                                            |
-| `NODE_ENV`                | `development` or `production`          | `development`                                     |
-| `MONGO_URI`               | MongoDB connection string              | `mongodb+srv://user:pass@cluster.mongodb.net/ems` |
-| `JWT_SECRET`              | Long random string used to sign tokens | `openssl rand -hex 32`                            |
-| `JWT_EXPIRES_IN`          | Token lifetime                         | `1d`                                              |
-| `JWT_COOKIE_EXPIRES_DAYS` | Cookie lifetime in days                | `1`                                               |
-| `CLIENT_URL`              | Frontend origin allowed by CORS        | `http://localhost:3000`                           |
+| Variable                  | Description                                       | Example                                           |
+| ------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| `PORT`                    | API port                                          | `5000`                                            |
+| `NODE_ENV`                | `development` or `production`                     | `development`                                     |
+| `MONGO_URI`               | MongoDB connection string, including the database | `mongodb+srv://user:pass@cluster.mongodb.net/ems` |
+| `JWT_SECRET`              | Long random string used to sign tokens            | `openssl rand -hex 32`                            |
+| `JWT_EXPIRES_IN`          | Token lifetime                                    | `1d`                                              |
+| `JWT_COOKIE_EXPIRES_DAYS` | Cookie lifetime in days                           | `1`                                               |
+| `CLIENT_URL`              | Frontend origin allowed by CORS                   | `http://localhost:3000`                           |
+| `SEED_ADMIN_EMAIL`        | Email of the first Super Admin (used by the seed) | `admin@example.com`                               |
+| `SEED_ADMIN_PASSWORD`     | Password of the first Super Admin, 8+ characters  | choose a strong one                               |
 
 Create the first Super Admin and start the API:
 
 ```bash
-npm run seed     # creates admin@ems.com / Admin@123
+npm run seed     # creates the Super Admin from SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD
 npm run dev      # http://localhost:5000
 ```
+
+The seed does nothing if a Super Admin already exists.
 
 ### 3. Frontend
 
@@ -243,36 +271,38 @@ Log in with the seeded Super Admin, then create HR Manager and Employee accounts
 
 The client calls `/api/...` on its own domain and a Next.js rewrite forwards it to the API. The browser therefore only talks to one origin, which keeps the httpOnly cookie first-party and avoids cross-site cookie issues.
 
-Vercel environment variables:
+Vercel environment variables (both are read at build time, so redeploy after changing them):
 
 | Variable              | Value                                                              |
 | --------------------- | ------------------------------------------------------------------ |
 | `NEXT_PUBLIC_API_URL` | `/api`                                                             |
 | `BACKEND_URL`         | The Render service URL, for example `https://ems-api.onrender.com` |
 
-Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL).
+Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL, without a trailing slash).
 
-> On Render's free plan the API sleeps after inactivity, so the first request after a pause can take up to a minute.
+**Troubleshooting:** if login fails on the deployed site with a generic message, check that `NEXT_PUBLIC_API_URL` is `/api`, that `BACKEND_URL` is correct, and that the Render service is awake (open the health URL first).
 
 ---
 
 ## Demo Accounts
 
-| Role        | Email                          | Password     |
-| ----------- | ------------------------------ | ------------ |
-| Super Admin | admin@ems.com                  | Admin@123    |
-| HR Manager  | _<create one and add it here>_ | _<password>_ |
-| Employee    | _<create one and add it here>_ | _<password>_ |
+Use these read-only style accounts to explore each role. The Super Admin account is kept private.
+
+| Role       | Email                         | Password             |
+| ---------- | ----------------------------- | -------------------- |
+| HR Manager | _<add the email you created>_ | _<add the password>_ |
+| Employee   | _<add the email you created>_ | _<add the password>_ |
 
 ---
 
 ## Known Limitations and Future Work
 
-- No automated test suite yet; behavior was verified manually (screenshots above cover the main flows)
-- No password change or reset flow, and no refresh tokens (a session lasts as long as the cookie)
+- No automated test suite yet; behavior was verified manually (the screenshots above cover the main flows)
+- No forgot-password flow and no refresh tokens (a session lasts as long as the cookie)
 - Profile image is stored as a URL string, with no file upload
 - Department is free text rather than a managed list
 - Dashboard statistics are visible to every role, not only administrators
+- Free-tier hosting: the API sleeps when idle, so the first request can be slow
 
 ---
 
