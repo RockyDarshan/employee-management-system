@@ -303,7 +303,6 @@ Use these read-only style accounts to explore each role. The Super Admin account
 ## Known Limitations and Future Work
 
 - No automated test suite yet; behavior was verified manually (the screenshots above cover the main flows)
-- No forgot-password flow; each employee has one active refresh-token session at a time
 - Profile image is stored as a URL string, with no file upload
 - Department is free text rather than a managed list
 - Dashboard statistics are visible to every role, not only administrators
