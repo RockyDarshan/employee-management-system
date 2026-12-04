@@ -88,4 +88,10 @@ employeeSchema.methods.comparePassword = async function (
   return bcrypt.compare(candidate, this.password);
 };
 
+// Speed up the filters, sort and hierarchy lookups used by the API
+employeeSchema.index({ department: 1 });
+employeeSchema.index({ status: 1, role: 1 });
+employeeSchema.index({ joiningDate: -1 });
+employeeSchema.index({ reportingManager: 1 });
+
 export default mongoose.model<IEmployee>("Employee", employeeSchema);
