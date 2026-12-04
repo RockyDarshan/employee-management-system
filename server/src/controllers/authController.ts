@@ -14,6 +14,7 @@ const cookieOptions = () => {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
+    path: "/api",
     expires: new Date(Date.now() + days * 24 * 60 * 60 * 1000),
   };
 };

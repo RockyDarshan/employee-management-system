@@ -137,7 +137,8 @@ MongoDB Atlas
 ```
 
 - The frontend asks `GET /api/auth/me` on load to find out who is logged in, using the cookie already in the browser.
-- A 401 from any API call sends the user back to `/login`.
+- When an access token expires, the client uses the refresh cookie to rotate both tokens and retry the request. If refresh fails, the user is sent back to `/login`.
+- Refresh tokens are stored as hashes and rotated on use. Only one refresh-token session is active per employee; logging in again invalidates the previous session.
 - A central error handler and a JSON 404 handler keep API responses consistent.
 - The browser only talks to the Vercel domain, which forwards `/api` to Render, so the httpOnly cookie stays first-party.
 
@@ -145,13 +146,14 @@ MongoDB Atlas
 
 ## API Overview
 
-All routes are prefixed with `/api`. Everything except `/auth/login` and `/health` requires authentication.
+All routes are prefixed with `/api`. `/auth/login`, `/auth/refresh`, `/auth/logout`, and `/health` are public; other routes require authentication.
 
 | Method | Endpoint                   | Access                                  | Description                                |
 | ------ | -------------------------- | --------------------------------------- | ------------------------------------------ |
 | GET    | `/health`                  | Public                                  | Health check                               |
-| POST   | `/auth/login`              | Public                                  | Log in, sets the cookie                    |
-| POST   | `/auth/logout`             | Authenticated                           | Clears the cookie                          |
+| POST   | `/auth/login`              | Public                                  | Log in, sets access and refresh cookies    |
+| POST   | `/auth/refresh`            | Public (refresh cookie)                 | Rotate the token pair                      |
+| POST   | `/auth/logout`             | Public (refresh cookie optional)        | Revoke refresh token and clear cookies     |
 | GET    | `/auth/me`                 | Authenticated                           | Current user                               |
 | PATCH  | `/auth/change-password`    | Authenticated                           | Change your own password                   |
 | GET    | `/employees`               | Authenticated (Employee sees self only) | List with search, filter, sort, pagination |
@@ -227,6 +229,9 @@ Fill in `server/.env` (never commit this file):
 | `JWT_SECRET`              | Long random string used to sign tokens            | `openssl rand -hex 32`                            |
 | `JWT_EXPIRES_IN`          | Token lifetime                                    | `1d`                                              |
 | `JWT_COOKIE_EXPIRES_DAYS` | Cookie lifetime in days                           | `1`                                               |
+| `JWT_REFRESH_SECRET`      | Separate long random string for refresh tokens    | `openssl rand -hex 32`                            |
+| `JWT_REFRESH_EXPIRES_IN`  | Refresh token lifetime                            | `7d`                                              |
+| `REFRESH_COOKIE_DAYS`     | Refresh cookie lifetime in days                   | `7`                                               |
 | `CLIENT_URL`              | Frontend origin allowed by CORS                   | `http://localhost:3000`                           |
 | `SEED_ADMIN_EMAIL`        | Email of the first Super Admin (used by the seed) | `admin@example.com`                               |
 | `SEED_ADMIN_PASSWORD`     | Password of the first Super Admin, 8+ characters  | choose a strong one                               |
@@ -278,7 +283,7 @@ Vercel environment variables (both are read at build time, so redeploy after cha
 | `NEXT_PUBLIC_API_URL` | `/api`                                                             |
 | `BACKEND_URL`         | The Render service URL, for example `https://ems-api.onrender.com` |
 
-Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL, without a trailing slash).
+Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `REFRESH_COOKIE_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL, without a trailing slash).
 
 **Troubleshooting:** if login fails on the deployed site with a generic message, check that `NEXT_PUBLIC_API_URL` is `/api`, that `BACKEND_URL` is correct, and that the Render service is awake (open the health URL first).
 
@@ -298,7 +303,7 @@ Use these read-only style accounts to explore each role. The Super Admin account
 ## Known Limitations and Future Work
 
 - No automated test suite yet; behavior was verified manually (the screenshots above cover the main flows)
-- No forgot-password flow and no refresh tokens (a session lasts as long as the cookie)
+- No forgot-password flow; each employee has one active refresh-token session at a time
 - Profile image is stored as a URL string, with no file upload
 - Department is free text rather than a managed list
 - Dashboard statistics are visible to every role, not only administrators

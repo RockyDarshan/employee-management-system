@@ -2,7 +2,7 @@
 
 Base URL (local): `http://localhost:5000/api`
 
-All endpoints except `/auth/login` and `/health` require authentication via an httpOnly JWT cookie (set automatically after login) or an `Authorization: Bearer <token>` header.
+All endpoints except `/auth/login`, `/auth/refresh`, `/auth/logout`, and `/health` require authentication via an httpOnly access-token cookie (set automatically after login) or an `Authorization: Bearer <token>` header. Refresh uses its own httpOnly cookie and is not supported with a Bearer header.
 
 ---
 
@@ -10,7 +10,7 @@ All endpoints except `/auth/login` and `/health` require authentication via an h
 
 ### `POST /auth/login`
 
-Log in and receive a JWT.
+Log in and receive httpOnly access and refresh cookies.
 
 **Body:**
 
@@ -23,7 +23,6 @@ Log in and receive a JWT.
 ```json
 {
   "success": true,
-  "token": "eyJhbGciOi...",
   "user": {
     "_id": "...",
     "name": "System Administrator",
@@ -37,9 +36,23 @@ Log in and receive a JWT.
 
 ---
 
+### `POST /auth/refresh`
+
+Uses the refresh cookie to rotate the access and refresh tokens. The frontend calls this automatically when an API request receives `401`.
+
+**Response `200`:**
+
+```json
+{ "success": true }
+```
+
+Both rotated tokens are set as httpOnly cookies. A missing, expired, or revoked refresh token returns `401`.
+
+---
+
 ### `POST /auth/logout`
 
-Clears the auth cookie. Requires authentication.
+Revokes the refresh token, when present, and clears both auth cookies. Authentication is not required.
 
 **Response `200`:**
 
