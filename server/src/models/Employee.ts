@@ -9,6 +9,7 @@ export interface IEmployee extends Document {
   name: string;
   email: string;
   password: string;
+  refreshTokenHash?: string;
   phone: string;
   department: string;
   designation: string;
@@ -37,6 +38,7 @@ const employeeSchema = new Schema<IEmployee>(
       match: [/^\S+@\S+\.\S+$/, "Please enter a valid email"],
     },
     password: { type: String, required: true, minlength: 6, select: false },
+    refreshTokenHash: { type: String, select: false },
     phone: {
       type: String,
       required: true,
