@@ -86,7 +86,7 @@ List employees with search, filter, sort, and pagination.
 | Param | Type | Description |
 |---|---|---|
 | `search` | string | Matches against name or email (case-insensitive) |
-| `department` | string | Exact match |
+| `department` | string | Exact match; `Administration`, `HR`, or `Engineering` |
 | `role` | string | `super_admin` \| `hr_manager` \| `employee` |
 | `status` | string | `active` \| `inactive` |
 | `sortBy` | string | `name` \| `salary` \| `joiningDate` (default) |
@@ -144,6 +144,7 @@ Create a new employee.
 
 **Response `201`:** created employee object (password excluded).
 **Response `409`:** duplicate `employeeId` or `email`.
+**Department:** must be `Administration`, `HR`, or `Engineering`.
 
 ---
 
@@ -160,8 +161,10 @@ Update an employee.
 Setting `reportingManager` runs circular-reporting validation (see below).
 
 **Response `200`:** updated employee object.
-**Response `400`:** circular reporting detected, or an employee cannot report to themselves.
+**Response `400`:** invalid department, circular reporting detected, or an employee cannot report to themselves.
 **Response `403`:** role/field restriction violated.
+
+The department must be `Administration`, `HR`, or `Engineering` when changed. Existing records with other department values are not automatically modified; their existing value can remain unchanged during an update.
 
 ---
 
@@ -194,8 +197,8 @@ Returns aggregate counts for the dashboard.
     "totalEmployees": 34,
     "activeEmployees": 30,
     "inactiveEmployees": 4,
-    "departmentCount": 5,
-    "departments": ["Engineering", "HR", "Sales", "Finance", "Administration"]
+    "departmentCount": 3,
+    "departments": ["Engineering", "HR", "Administration"]
   }
 }
 ```

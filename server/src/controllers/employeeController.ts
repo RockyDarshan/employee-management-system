@@ -1,5 +1,5 @@
 import { Response } from "express";
-import Employee from "../models/Employee";
+import Employee, { DEPARTMENTS } from "../models/Employee";
 import { AuthRequest } from "../middleware/auth";
 import mongoose from "mongoose";
 
@@ -230,6 +230,26 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
 
     // Password updates go through a dedicated flow in a full build; block here for safety
     delete updates.password;
+
+    if (
+      updates.department !== undefined &&
+      !DEPARTMENTS.includes(updates.department)
+    ) {
+      const currentEmployee = await Employee.findById(id).select("department");
+      if (!currentEmployee) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Employee not found." });
+      }
+      if (updates.department !== currentEmployee.department) {
+        return res.status(400).json({
+          success: false,
+          message: `Department must be one of: ${DEPARTMENTS.join(", ")}`,
+        });
+      }
+      // Allow legacy values to remain unchanged while ensuring new values use the enum.
+      delete updates.department;
+    }
 
     const employee = await Employee.findByIdAndUpdate(id, updates, {
       new: true,

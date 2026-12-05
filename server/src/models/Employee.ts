@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 
 export type Role = "super_admin" | "hr_manager" | "employee";
 export type Status = "active" | "inactive";
+export const DEPARTMENTS = ["Administration", "HR", "Engineering"] as const;
+export type Department = (typeof DEPARTMENTS)[number];
 
 export interface IEmployee extends Document {
   employeeId: string;
@@ -11,7 +13,7 @@ export interface IEmployee extends Document {
   password: string;
   refreshTokenHash?: string;
   phone: string;
-  department: string;
+  department: Department;
   designation: string;
   salary: number;
   joiningDate: Date;
@@ -44,7 +46,7 @@ const employeeSchema = new Schema<IEmployee>(
       required: true,
       match: [/^[0-9]{10}$/, "Phone number must be 10 digits"],
     },
-    department: { type: String, required: true, trim: true },
+    department: { type: String, required: true, trim: true, enum: DEPARTMENTS },
     designation: { type: String, required: true, trim: true },
     salary: { type: Number, required: true, min: 0 },
     joiningDate: { type: Date, required: true },

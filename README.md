@@ -113,7 +113,7 @@ Deleting an employee sets `isDeleted: true` and `status: "inactive"` instead of 
 
 ### Validation
 
-Server-side validation with `express-validator`: valid email, 10-digit phone, non-negative salary, ISO date, allowed role and status values, and page and limit bounds. Mongoose schema validation backs it up, and duplicate employee IDs or emails return a clear 409.
+Server-side validation with `express-validator`: valid email, 10-digit phone, non-negative salary, ISO date, allowed role, status, and department values (`Administration`, `HR`, `Engineering`), and page and limit bounds. Mongoose schema validation backs it up, and duplicate employee IDs or emails return a clear 409. Existing records with other department values are preserved until explicitly changed.
 
 ---
 

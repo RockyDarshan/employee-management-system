@@ -3,6 +3,7 @@
 import { useState, FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { Users } from "lucide-react";
+import axios from "axios";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -17,8 +18,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Login failed. Check your credentials.");
+    } catch (err: unknown) {
+      const message = axios.isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
+      setError(message || "Login failed. Check your credentials.");
     } finally {
       setSubmitting(false);
     }

@@ -1,5 +1,7 @@
 export type Role = "super_admin" | "hr_manager" | "employee";
 export type Status = "active" | "inactive";
+export const DEPARTMENTS = ["Administration", "HR", "Engineering"] as const;
+export type Department = (typeof DEPARTMENTS)[number];
 
 export interface Employee {
   _id: string;

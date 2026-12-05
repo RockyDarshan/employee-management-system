@@ -21,7 +21,7 @@ export default function OrganizationPage() {
       <div>
         <h1 className="text-xl font-semibold">Organization</h1>
         <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-          Reporting hierarchy, built from each employee's assigned manager
+          Reporting hierarchy, built from each employee&apos;s assigned manager
         </p>
       </div>
 

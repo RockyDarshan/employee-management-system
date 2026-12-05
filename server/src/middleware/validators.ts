@@ -1,5 +1,6 @@
 import { body, query, param, validationResult } from "express-validator";
 import { Request, Response, NextFunction } from "express";
+import { DEPARTMENTS } from "../models/Employee";
 
 export const handleValidation = (
   req: Request,
@@ -29,7 +30,10 @@ export const employeeCreateValidation = [
   body("phone")
     .matches(/^[0-9]{10}$/)
     .withMessage("Phone must be 10 digits"),
-  body("department").trim().notEmpty().withMessage("Department is required"),
+  body("department")
+    .trim()
+    .isIn(DEPARTMENTS)
+    .withMessage(`Department must be one of: ${DEPARTMENTS.join(", ")}`),
   body("designation").trim().notEmpty().withMessage("Designation is required"),
   body("salary")
     .isFloat({ min: 0 })
@@ -42,6 +46,7 @@ export const employeeCreateValidation = [
 
 export const employeeUpdateValidation = [
   body("email").optional().isEmail().withMessage("Valid email is required"),
+  body("department").optional().trim(),
   body("phone")
     .optional()
     .matches(/^[0-9]{10}$/)

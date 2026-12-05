@@ -3,7 +3,7 @@
 import { useState, useEffect, FormEvent } from "react";
 import { X } from "lucide-react";
 import api from "@/lib/api";
-import { Employee } from "@/lib/types";
+import { DEPARTMENTS, Employee } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
 
 interface Props {
@@ -185,13 +185,26 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: Props)
               />
             </Field>
             <Field label="Department">
-              <input
+              <select
                 required
                 className={inputClass}
                 style={inputStyle}
                 value={form.department}
                 onChange={(e) => handleChange("department", e.target.value)}
-              />
+              >
+                <option value="" disabled>Select a department</option>
+                {employee?.department &&
+                  !DEPARTMENTS.some((department) => department === employee.department) && (
+                    <option value={employee.department}>
+                      Existing department: {employee.department}
+                    </option>
+                  )}
+                {DEPARTMENTS.map((department) => (
+                  <option key={department} value={department}>
+                    {department}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
 
