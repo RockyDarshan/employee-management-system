@@ -48,99 +48,41 @@ A full-stack Employee Management System with JWT authentication, three-tier role
 
 ### Authentication
 
-- Login and logout with the JWT stored in an **httpOnly cookie**, so client-side JavaScript cannot read it. The login response does not include the token.
-- **Change password** from the My profile page (requires the current password)
-- Passwords hashed with bcrypt and excluded from queries by default (`select: false`)
-- Inactive or deleted accounts are rejected at login and on every request
-- No public sign-up by design: accounts are created by a Super Admin or HR Manager, so nobody can register themselves into a powerful role
-- Protected routes on both layers: the dashboard layout redirects unauthenticated users to `/login`, and every API route except login and health sits behind the `protect` middleware
+Users sign in with their work email and password. The API manages the login session with httpOnly cookies, and users can change their password from their profile. There is no public sign-up: an administrator or HR Manager creates accounts.
 
 ### Role-Based Access Control
 
-Three roles: **Super Admin**, **HR Manager**, **Employee**.
+The app has three roles: **Super Admin**, **HR Manager**, and **Employee**. Super Admins manage all employee records and roles; HR Managers manage employee records but not Super Admin accounts; Employees can view their own record and update limited profile details. The API checks permissions for every protected action, not just in the interface.
 
-| Action                            | Super Admin |      HR Manager       |         Employee          |
-| --------------------------------- | :---------: | :-------------------: | :-----------------------: |
-| View all employees                |     ✅      |          ✅           |      ❌ (self only)       |
-| Create employee                   |     ✅      |          ✅           |            ❌             |
-| Edit any employee                 |     ✅      | ✅ (not Super Admins) |            ❌             |
-| Edit own profile (limited fields) |     ✅      |          ✅           | ✅ (phone, profile image) |
-| Change own password               |     ✅      |          ✅           |            ✅             |
-| Soft-delete employee              |     ✅      |          ❌           |            ❌             |
-| Assign Super Admin role           |     ✅      |          ❌           |            ❌             |
-| Assign reporting manager          |     ✅      |          ✅           |            ❌             |
+### Employee Management and Hierarchy
 
-RBAC is enforced in **two layers**:
+Authorized users can create, view, edit, search, filter, and sort employee records. Each record includes work and contact details, status, role, and an optional reporting manager. The organization view displays the reporting structure, prevents circular manager assignments, and reassigns direct reports when a manager is removed.
 
-1. **Route level:** the `authorize("super_admin", "hr_manager")` middleware rejects a role before the controller runs.
-2. **Field level:** inside the controllers, an Employee's update request is stripped down to `phone` and `profileImage` before it reaches the database, HR cannot assign or modify a Super Admin, and list and detail endpoints are scoped to the user's own record for Employees.
+### Dashboard and Analytics
 
-Because both layers live on the server, the restrictions hold even if someone bypasses the UI and calls the API directly.
-
-The **last active Super Admin cannot be deleted, demoted or deactivated**, and nobody can delete their own account.
-
-### Employee Management
-
-Create, view, update and soft-delete employees with these fields: Employee ID, Name, Email, Phone, Department, Designation, Salary, Joining Date, Status, Role, Reporting Manager.
-
-### Organizational Hierarchy
-
-- Assign a reporting manager to any employee
-- Collapsible reporting tree built on the server from the `reportingManager` self-reference
-- **Circular reporting prevention:** before a manager assignment is saved, the backend walks up the proposed manager's chain. If it reaches the employee being reassigned, the request is rejected with a 400. The same check runs on both update and the dedicated manager endpoint.
-- **Deleting a manager:** when an employee is soft-deleted, their direct reports are moved up to the deleted employee's own manager (or become top-level if there is none). The hierarchy never contains links to deleted people, and moving reports up one level cannot create a cycle.
-
-### Dashboard
-
-Total, active and inactive employee counts, number of departments, and a headcount-by-department bar chart (Recharts). The department counts come from a MongoDB aggregation, so they stay correct at any size.
-
-### Search, Filter, Sort, Pagination
-
-Search by name or email, filter by department, role and status, sort by name, salary or joining date, and page through results 10 at a time (the page size is capped at 100).
-
-### Soft Delete
-
-Deleting an employee sets `isDeleted: true` and `status: "inactive"` instead of removing the document. A Mongoose query hook excludes soft-deleted records from find, count and distinct queries, so they disappear from lists, counts and the manager dropdown, while the data is preserved. The dashboard aggregation applies the same filter explicitly.
-
-### Security Hardening
-
-- **Helmet** sets security headers
-- **Login rate limiting:** 30 attempts per 15 minutes per IP, with `trust proxy` set for the hosting proxy
-- **Mass-assignment protection:** create and update accept only whitelisted fields
-- **Query injection protection:** list filters must be plain strings, so operators like `department[$ne]=x` are ignored
-- **Regex escaping** of the search term
-- **Generic login errors** ('Invalid credentials') that do not reveal whether an email exists
-
-### Validation
-
-Server-side validation with `express-validator`: valid email, 10-digit phone, non-negative salary, ISO date, allowed role, status, and department values (`Administration`, `HR`, `Engineering`), and page and limit bounds. Mongoose schema validation backs it up, and duplicate employee IDs or emails return a clear 409. Existing records with other department values are preserved until explicitly changed.
+The dashboard summarizes total, active, and inactive employees, department counts, and headcount by department.
 
 ---
 
 ## Architecture
 
 ```
-Browser (Next.js, App Router)
-   │  Axios, withCredentials, httpOnly JWT cookie
+Browser
+   │
    ▼
-Vercel rewrite: /api/* ──► Render
-   ▼
-Express API ── Helmet, CORS, login rate limit
-   │         ├─ protect (verify JWT, load user, check status)
-   │         └─ authorize(...roles) (route-level RBAC)
-   ▼
-Controllers ── field-level RBAC, circular-reporting check
-   ▼
-Mongoose models ── bcrypt pre-save hook, soft-delete query hook
-   ▼
-MongoDB Atlas
+Next.js frontend on Vercel ── forwards /api requests ──► Express API on Render
+                                                           │
+                                                           ├─ Authenticate user
+                                                           ├─ Check role permissions
+                                                           ├─ Apply employee and hierarchy rules
+                                                           ▼
+                                                    MongoDB Atlas
 ```
 
-- The frontend asks `GET /api/auth/me` on load to find out who is logged in, using the cookie already in the browser.
-- When an access token expires, the client uses the refresh cookie to rotate both tokens and retry the request. If refresh fails, the user is sent back to `/login`.
-- Refresh tokens are stored as hashes and rotated on use. Only one refresh-token session is active per employee; logging in again invalidates the previous session.
-- A central error handler and a JSON 404 handler keep API responses consistent.
-- The browser only talks to the Vercel domain, which forwards `/api` to Render, so the httpOnly cookie stays first-party.
+- The frontend sends requests through Vercel to the API; the API reads and updates employee data in MongoDB.
+- For protected requests, the API identifies the signed-in user and checks their role before carrying out an action.
+- The API provides employee records, the reporting tree, and dashboard summaries to the frontend.
+- Login sessions use httpOnly cookies, which the browser sends with API requests.
 
 ---
 
@@ -291,22 +233,23 @@ Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_
 
 ## Demo Accounts
 
-Use these read-only style accounts to explore each role. The Super Admin account is kept private.
+Create these accounts in the deployed app before sharing the demo. Sign in with the Super Admin account configured for your deployment, open **Employees**, and select **Add employee** to create each account with the role and credentials below. The accounts are not created automatically. Keep the Super Admin credentials private.
 
-| Role       | Email                         | Password             |
-| ---------- | ----------------------------- | -------------------- |
-| HR Manager | _<add the email you created>_ | _<add the password>_ |
-| Employee   | _<add the email you created>_ | _<add the password>_ |
+First, check that the [API health endpoint](https://ems-api-mt3j.onrender.com/api/health) responds with `{"status":"ok"}`. Then sign in to the [live app](https://employee-management-system-client-six.vercel.app/) with your Super Admin credentials.
+
+| Role       | Email                   | Password      |
+| ---------- | ----------------------- | ------------- |
+| HR Manager | `hr.demo@ems.com`       | `DemoHr@123`  |
+| Employee   | `employee.demo@ems.com` | `DemoEmp@123` |
+
+These are demo-only credentials. Do not reuse them for real accounts, and update this table if the demo account passwords change.
 
 ---
 
-## Known Limitations and Future Work
+## Limitations and Next Steps
 
-- No automated test suite yet; behavior was verified manually (the screenshots above cover the main flows)
-- Profile image is stored as a URL string, with no file upload
-- Department is free text rather than a managed list
-- Dashboard statistics are visible to every role, not only administrators
-- Free-tier hosting: the API sleeps when idle, so the first request can be slow
+- Automated tests can be expanded for role permissions, employee management, and reporting relationships.
+- The free-tier API may sleep when idle, so the first request can take longer.
 
 ---
 
