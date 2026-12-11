@@ -48,7 +48,7 @@ A full-stack Employee Management System with JWT authentication, three-tier role
 
 ### Authentication
 
-Users sign in with their work email and password. The API manages the login session with httpOnly cookies, and users can change their password from their profile. There is no public sign-up: an administrator or HR Manager creates accounts.
+Users sign in with their work email and password. The API stores a short-lived access token in an httpOnly cookie; when it expires, the user signs in again. Logging out clears the cookie. Users can change their password from their profile. There is no public sign-up: an administrator or HR Manager creates accounts.
 
 ### Role-Based Access Control
 
@@ -88,14 +88,13 @@ Next.js frontend on Vercel ── forwards /api requests ──► Express API o
 
 ## API Overview
 
-All routes are prefixed with `/api`. `/auth/login`, `/auth/refresh`, `/auth/logout`, and `/health` are public; other routes require authentication.
+All routes are prefixed with `/api`. `/auth/login`, `/auth/logout`, and `/health` are public; other routes require authentication.
 
 | Method | Endpoint                   | Access                                  | Description                                |
 | ------ | -------------------------- | --------------------------------------- | ------------------------------------------ |
 | GET    | `/health`                  | Public                                  | Health check                               |
-| POST   | `/auth/login`              | Public                                  | Log in, sets access and refresh cookies    |
-| POST   | `/auth/refresh`            | Public (refresh cookie)                 | Rotate the token pair                      |
-| POST   | `/auth/logout`             | Public (refresh cookie optional)        | Revoke refresh token and clear cookies     |
+| POST   | `/auth/login`              | Public                                  | Log in and set the access-token cookie     |
+| POST   | `/auth/logout`             | Public                                  | Clear the access-token cookie              |
 | GET    | `/auth/me`                 | Authenticated                           | Current user                               |
 | PATCH  | `/auth/change-password`    | Authenticated                           | Change your own password                   |
 | GET    | `/employees`               | Authenticated (Employee sees self only) | List with search, filter, sort, pagination |
@@ -171,9 +170,6 @@ Fill in `server/.env` (never commit this file):
 | `JWT_SECRET`              | Long random string used to sign tokens            | `openssl rand -hex 32`                            |
 | `JWT_EXPIRES_IN`          | Token lifetime                                    | `1d`                                              |
 | `JWT_COOKIE_EXPIRES_DAYS` | Cookie lifetime in days                           | `1`                                               |
-| `JWT_REFRESH_SECRET`      | Separate long random string for refresh tokens    | `openssl rand -hex 32`                            |
-| `JWT_REFRESH_EXPIRES_IN`  | Refresh token lifetime                            | `7d`                                              |
-| `REFRESH_COOKIE_DAYS`     | Refresh cookie lifetime in days                   | `7`                                               |
 | `CLIENT_URL`              | Frontend origin allowed by CORS                   | `http://localhost:3000`                           |
 | `SEED_ADMIN_EMAIL`        | Email of the first Super Admin (used by the seed) | `admin@example.com`                               |
 | `SEED_ADMIN_PASSWORD`     | Password of the first Super Admin, 8+ characters  | choose a strong one                               |
@@ -225,7 +221,7 @@ Vercel environment variables (both are read at build time, so redeploy after cha
 | `NEXT_PUBLIC_API_URL` | `/api`                                                             |
 | `BACKEND_URL`         | The Render service URL, for example `https://ems-api.onrender.com` |
 
-Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `REFRESH_COOKIE_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL, without a trailing slash).
+Render environment variables: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_DAYS`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL, without a trailing slash).
 
 **Troubleshooting:** if login fails on the deployed site with a generic message, check that `NEXT_PUBLIC_API_URL` is `/api`, that `BACKEND_URL` is correct, and that the Render service is awake (open the health URL first).
 

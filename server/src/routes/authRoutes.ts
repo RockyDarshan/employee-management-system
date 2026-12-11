@@ -4,7 +4,6 @@ import {
   logout,
   getMe,
   changePassword,
-  refresh,
 } from "../controllers/authController";
 import { protect } from "../middleware/auth";
 import { loginValidation } from "../middleware/validators";
@@ -25,7 +24,6 @@ const loginLimiter = rateLimit({
 });
 
 router.post("/login", loginLimiter, loginValidation, login);
-router.post("/refresh", refresh);
 router.post("/logout", logout);
 router.get("/me", protect, getMe);
 router.patch("/change-password", protect, changePassword);

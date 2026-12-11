@@ -1,4 +1,4 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError } from "axios";
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api",
@@ -6,44 +6,13 @@ const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-let refreshing: Promise<void> | null = null;
-
-// On a 401, try once to refresh the session, then retry the original request.
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const original = error.config as
-      | (InternalAxiosRequestConfig & { _retried?: boolean })
-      | undefined;
-    const url = original?.url || "";
+    const url = error.config?.url || "";
     const isAuthCall =
       url.includes("/auth/login") ||
-      url.includes("/auth/refresh") ||
       url.includes("/auth/logout");
-
-    if (
-      error.response?.status === 401 &&
-      original &&
-      !original._retried &&
-      !isAuthCall
-    ) {
-      original._retried = true;
-      try {
-        // Parallel requests share one refresh call
-        refreshing =
-          refreshing ??
-          api
-            .post("/auth/refresh")
-            .then(() => undefined)
-            .finally(() => {
-              refreshing = null;
-            });
-        await refreshing;
-        return api(original);
-      } catch {
-        // refresh failed: fall through to the login redirect
-      }
-    }
 
     if (
       error.response?.status === 401 &&
